@@ -1,0 +1,47 @@
+{% extends 'generic/object.html' %}
+
+{% block extra_controls %}
+  {% if object.status != 'accepted' and object.status != 'rejected' %}
+    <a class="btn btn-primary" href="{% url 'plugins:netbox_oxidized_sync:discoverycandidate_onboard' pk=object.pk %}">Onboard</a>
+    <a class="btn btn-outline-primary" href="{% url 'plugins:netbox_oxidized_sync:discoverycandidate_merge' pk=object.pk %}">Merge with device</a>
+    <form class="d-inline" method="post" action="{% url 'plugins:netbox_oxidized_sync:discoverycandidate_refresh' pk=object.pk %}">
+      {% csrf_token %}
+      <button class="btn btn-outline-secondary" type="submit">Refresh</button>
+    </form>
+    <form class="d-inline" method="post" action="{% url 'plugins:netbox_oxidized_sync:discoverycandidate_reject' pk=object.pk %}">
+      {% csrf_token %}
+      <button class="btn btn-outline-danger" type="submit">Reject</button>
+    </form>
+  {% endif %}
+{% endblock extra_controls %}
+
+{% block content %}
+  <div class="row">
+    <div class="col col-md-6">
+      <div class="card">
+        <h2 class="card-header">Discovery evidence</h2>
+        <table class="table table-hover card-body">
+          <tr><th>Oxidized node</th><td>{{ object.node_name }}</td></tr>
+          <tr><th>Group</th><td>{{ object.group|default:'—' }}</td></tr>
+          <tr><th>IP</th><td>{{ object.node_ip|default:'—' }}</td></tr>
+          <tr><th>sysObjectID</th><td>{{ object.sys_object_id|default:'—' }}</td></tr>
+          <tr><th>sysName</th><td>{{ object.sys_name|default:'—' }}</td></tr>
+          <tr><th>Zabbix host</th><td>{{ object.zabbix_host|default:'—' }}</td></tr>
+          <tr><th>Conflict</th><td>{{ object.conflict_reason|default:'—' }}</td></tr>
+        </table>
+      </div>
+    </div>
+    <div class="col col-md-6">
+      <div class="card">
+        <h2 class="card-header">Proposed device</h2>
+        <table class="table table-hover card-body">
+          <tr><th>Manufacturer</th><td>{{ object.manufacturer|default:'—' }}</td></tr>
+          <tr><th>Device type</th><td>{{ object.device_type|default:'—' }}</td></tr>
+          <tr><th>Platform</th><td>{{ object.platform|default:'—' }}</td></tr>
+          <tr><th>Oxidized model</th><td>{{ object.oxidized_model|default:'—' }}</td></tr>
+          <tr><th>sysDescr</th><td>{{ object.sys_descr|default:'—' }}</td></tr>
+        </table>
+      </div>
+    </div>
+  </div>
+{% endblock content %}

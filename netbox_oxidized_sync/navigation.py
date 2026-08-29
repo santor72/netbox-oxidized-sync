@@ -1,0 +1,24 @@
+from netbox.plugins import PluginMenu, PluginMenuButton, PluginMenuItem
+
+menu = PluginMenu(
+    label="Oxidized Sync",
+    groups=(
+        (
+            "Synchronization",
+            (
+                PluginMenuItem(
+                    link="plugins:netbox_oxidized_sync:discoverycandidate_list",
+                    link_text="Candidates",
+                    buttons=(
+                        PluginMenuButton(
+                            link="plugins:netbox_oxidized_sync:discover", title="Discover", icon_class="mdi mdi-sync"
+                        ),
+                    ),
+                ),
+                PluginMenuItem(link="plugins:netbox_oxidized_sync:oxidizedbinding_list", link_text="Bindings"),
+                PluginMenuItem(link="plugins:netbox_oxidized_sync:devicealias_list", link_text="Aliases"),
+                PluginMenuItem(link="plugins:netbox_oxidized_sync:syncrun_list", link_text="Sync runs"),
+            ),
+        ),
+    ),
+)

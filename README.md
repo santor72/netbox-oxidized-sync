@@ -1,0 +1,132 @@
+# NetBox Oxidized Sync
+
+`netbox-oxidized-sync` is a NetBox 4.6 plugin for inventory integration with
+[Oxidized](https://github.com/ytti/oxidized). It deliberately does not manage
+OLT configuration sessions: that belongs to the separate `netbox-olt-manager`
+plugin.
+
+## Capabilities
+
+- imports Oxidized nodes without automatically creating `dcim.Device` objects;
+- binds known nodes by binding, typed alias, primary/OOB address, then device
+  name;
+- enriches unknown nodes from the configured `nbxsync.ZabbixServer`, falling
+  back to SNMP `sysObjectID`, `sysName`, and `sysDescr`;
+- sends unknown devices to a review queue and creates a Device only after an
+  operator selects Site and DeviceRole;
+- publishes eligible active devices as an Oxidized HTTP source at
+  `/api/plugins/oxidized-sync/oxidized/nodes/`.
+
+## Installation
+
+Install the plugin in the same Python environment as NetBox:
+
+```shell
+pip install /path/to/netbox-oxidized-sync
+```
+
+Add the plugin and configuration to NetBox `configuration.py`. The Oxidized
+token is intentionally read from the environment (or a mounted secret), never
+stored in this plugin's database.
+
+```python
+import os
+
+PLUGINS = [
+    # ... existing plugins ...
+    "netbox_device_identification",
+    "netbox_oxidized_sync",
+]
+
+PLUGINS_CONFIG = {
+    "netbox_oxidized_sync": {
+        "oxidized_url": "https://oxidized.example.net",
+        "oxidized_token": os.environ["OXIDIZED_API_TOKEN"],
+        "zabbix_server_name": "Main Zabbix",  # an nbxsync.ZabbixServer name
+        "accepted_oxidized_models": ["zteolt", "bdcomolt"],
+        "accepted_oxidized_groups": ["gpon"],  # empty list means all groups
+        "request_timeout": 30,
+        "verify_tls": True,
+        # Set only when SNMP v2c fallback is permitted by local policy.
+        "snmp_community": os.environ.get("OLT_SNMP_COMMUNITY", ""),
+        "snmp_timeout": 5,
+    },
+}
+```
+
+Run the normal NetBox migration and validation commands:
+
+```shell
+python manage.py migrate netbox_oxidized_sync
+python manage.py check
+```
+
+## Operating model
+
+Use the **Discover** action under **Plugins → Oxidized Sync** to queue a
+background discovery job. Existing devices receive a refreshed binding and an
+Oxidized alias. Unknown nodes become `DiscoveryCandidate` records. An operator
+reviews each candidate and either rejects it, merges it into an existing Device,
+or onboards it. Onboarding requires Site, DeviceRole, DeviceType, and (when
+provided) creates a management interface to which the selected IP is assigned.
+
+Aliases are source-specific (`oxidized`, `zabbix_host`, `zabbix_sysname`,
+`pppoe_circuit_id`, or `manual`). They preserve external identities where a
+NetBox name differs from Oxidized, Zabbix, or PPPoE circuit IDs.
+
+## Exporting to Oxidized
+
+An active Device is exported only if all conditions are true:
+
+1. it is active and has a primary IPv4/IPv6 or OOB address;
+2. its DeviceRole has exactly one tag whose **name** is `oxidized-<group>`;
+3. its DeviceType has exactly one `oxidizedmodel-<model>` tag, for example
+   `oxidizedmodel-zteolt`.
+
+The node name is the primary `DeviceAlias` with source `oxidized`, otherwise
+the NetBox Device name. The endpoint returns no credentials. Give Oxidized a
+NetBox API token whose owner has `dcim.view_device`, and restrict the endpoint
+with the deployment's normal network ACL.
+
+```yaml
+source:
+  default: http
+  http:
+    url: https://netbox.example.net/api/plugins/oxidized-sync/oxidized/nodes/
+    scheme: https
+    secure: true
+    headers:
+      Authorization: "Token <netbox-read-token>"
+```
+
+## Viewing a configuration
+
+For a Device with an `OxidizedBinding`, the Device detail page exposes a
+**Config** tab. It retrieves the current configuration directly from the
+Oxidized `GET /node/fetch/<group>/<node>` API on every page request. The
+configuration is never stored or cached in NetBox.
+
+## Device identification
+
+Discovery uses `netbox-device-identification` for reusable `sysObjectID` to
+DCIM model resolution. Configure and refresh its catalog through
+**Plugins → Device Identification → sysObjectID mappings**. This mapping
+proposes a DeviceType during onboarding only; it never determines the
+Oxidized model. The latter is always the `oxidizedmodel-<model>` DeviceType
+tag.
+
+## Development
+
+The test configuration used in this workspace is under `tests/`. A local
+NetBox checkout must be on `PYTHONPATH` together with this package:
+
+```shell
+ruff check .
+PYTHONPATH="$PWD:/path/to/netbox" \
+NETBOX_CONFIGURATION=tests.configuration \
+python /path/to/netbox/netbox/manage.py test netbox_oxidized_sync.tests
+```
+
+The architecture and implementation plan are in the workspace documentation:
+`docs/olt_plugins/architecture.md`, `docs/olt_plugins/device-identification.md`, `docs/olt_plugins/oxidized-sync.md`, and
+`docs/olt_plugins/oxidized-sync-development-plan.md`.

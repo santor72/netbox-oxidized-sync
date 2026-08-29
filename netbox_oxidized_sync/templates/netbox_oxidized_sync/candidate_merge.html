@@ -1,0 +1,8 @@
+{% extends 'generic/object_edit.html' %}
+
+{% block title %}Merge {{ object }} with an existing Device{% endblock %}
+
+{% block buttons %}
+  <a href="{{ return_url }}" class="btn btn-outline-secondary">Cancel</a>
+  <button type="submit" class="btn btn-primary">Merge and bind</button>
+{% endblock buttons %}

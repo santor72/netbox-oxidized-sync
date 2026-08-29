@@ -1,0 +1,20 @@
+{% extends 'dcim/device/base.html' %}
+
+{% block content %}
+  <div class="card">
+    <h5 class="card-header">Oxidized configuration</h5>
+    <div class="card-body">
+      <dl class="row mb-3">
+        <dt class="col-sm-2">Node</dt>
+        <dd class="col-sm-10">{{ binding.node_name }}</dd>
+        <dt class="col-sm-2">Group</dt>
+        <dd class="col-sm-10">{{ binding.group|default:"—" }}</dd>
+      </dl>
+      {% if configuration_error %}
+        <div class="alert alert-danger mb-0">{{ configuration_error }}</div>
+      {% else %}
+        <pre class="mb-0"><code>{{ configuration }}</code></pre>
+      {% endif %}
+    </div>
+  </div>
+{% endblock content %}

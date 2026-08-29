@@ -1,0 +1,15 @@
+{% extends 'generic/_base.html' %}
+
+{% block title %}Discover Oxidized nodes{% endblock %}
+
+{% block content %}
+  <div class="card">
+    <div class="card-body">
+      <p>Discovery reads nodes from Oxidized and creates candidates only for devices that cannot be identified in NetBox.</p>
+      <form method="post">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-primary">Queue discovery</button>
+      </form>
+    </div>
+  </div>
+{% endblock content %}

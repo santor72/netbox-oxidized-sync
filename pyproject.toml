@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "netbox-oxidized-sync"
+version = "0.1.0"
+description = "Oxidized discovery and NetBox inventory synchronization plugin"
+readme = "README.md"
+requires-python = ">=3.12"
+license = {text = "Apache-2.0"}
+authors = [{name = "NetBox OLT project"}]
+dependencies = ["requests>=2.31", "pysnmp>=6.2"]
+
+[project.optional-dependencies]
+dev = ["ruff"]
+
+[tool.setuptools.packages.find]
+include = ["netbox_oxidized_sync*"]
+
+[tool.setuptools.package-data]
+netbox_oxidized_sync = ["templates/**/*", "migrations/*"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W"]
+

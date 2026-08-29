@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: netbox
+          POSTGRES_USER: netbox
+          POSTGRES_PASSWORD: netbox
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U netbox"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install NetBox and the plugin
+        run: |
+          git clone --depth 1 --branch v4.6.5 https://github.com/netbox-community/netbox.git ../netbox
+          python -m pip install --upgrade pip
+          python -m pip install -r ../netbox/requirements.txt
+          python -m pip install -e . ruff
+      - name: Lint
+        run: ruff check .
+      - name: Validate migrations and run tests
+        env:
+          NETBOX_CONFIGURATION: tests.configuration
+          NETBOX_DATABASE_HOST: localhost
+          NETBOX_REDIS_HOST: localhost
+          PYTHONPATH: ${{ github.workspace }}:${{ github.workspace }}/../netbox
+        run: |
+          python ../netbox/netbox/manage.py makemigrations netbox_oxidized_sync --check --dry-run --skip-checks
+          python ../netbox/netbox/manage.py check
+          python ../netbox/netbox/manage.py test netbox_oxidized_sync.tests --noinput
