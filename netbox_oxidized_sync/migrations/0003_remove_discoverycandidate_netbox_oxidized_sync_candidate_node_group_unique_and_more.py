@@ -5,8 +5,8 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("dcim", "0239_add_portmapping_objectchange"),
-        ("extras", "0140_imageattachment_image_size"),
+        ("dcim", "__latest__"),
+        ("extras", "__latest__"),
         ("netbox_oxidized_sync", "0002_syncrun_job"),
     ]
 

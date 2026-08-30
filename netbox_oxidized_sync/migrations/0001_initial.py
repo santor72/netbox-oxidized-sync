@@ -12,8 +12,8 @@ class Migration(migrations.Migration):
     initial = True
 
     dependencies = [
-        ("dcim", "0239_add_portmapping_objectchange"),
-        ("extras", "0140_imageattachment_image_size"),
+        ("dcim", "__latest__"),
+        ("extras", "__latest__"),
     ]
 
     operations = [
