@@ -246,7 +246,23 @@ class ExternalServiceTestCase(TestCase):
                 OxidizedNode(name="OLT-2", ip=None, group="gpon", model="zteolt"),
             ],
         )
-        get.assert_called_once()
+        get.assert_called_once_with(
+            "https://oxidized.example/nodes",
+            headers={"Authorization": "Token token", "Accept": "application/json"},
+            timeout=30,
+            verify=True,
+        )
+
+    @patch("netbox_oxidized_sync.services.requests.get")
+    def test_oxidized_nodes_uses_legacy_json_endpoint_only_after_not_found(self, get):
+        missing = Mock(status_code=404)
+        response = Mock(status_code=200)
+        response.json.return_value = []
+        get.side_effect = [missing, response]
+
+        self.assertEqual(OxidizedClient().nodes(), [])
+        self.assertEqual(get.call_count, 2)
+        self.assertEqual(get.call_args_list[1].args[0], "https://oxidized.example/nodes.json")
 
     @patch("netbox_oxidized_sync.services.requests.get", side_effect=requests.RequestException("offline"))
     def test_oxidized_http_failure_is_isolated_error(self, get):
@@ -297,4 +313,3 @@ class ExternalServiceTestCase(TestCase):
             },
         )
         fake_utils.ZabbixConnection.assert_called_once_with(server)
-

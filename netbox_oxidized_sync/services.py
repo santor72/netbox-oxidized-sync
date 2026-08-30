@@ -56,10 +56,7 @@ class OxidizedClient:
 
     def nodes(self) -> list[OxidizedNode]:
         try:
-            response = requests.get(
-                f"{self.url}/nodes.json", headers=self.headers, timeout=self.timeout, verify=self.verify
-            )
-            response.raise_for_status()
+            response = self._get_nodes_response()
             payload = response.json()
         except requests.RequestException as exc:
             raise IntegrationError(f"Oxidized nodes request failed: {exc}") from exc
@@ -95,6 +92,21 @@ class OxidizedClient:
                 )
             )
         return result
+
+    def _get_nodes_response(self):
+        """Use the documented API endpoint, retaining old oxidized-web compatibility."""
+        response = requests.get(
+            f"{self.url}/nodes", headers=self.headers, timeout=self.timeout, verify=self.verify
+        )
+        if response.status_code != 404:
+            response.raise_for_status()
+            return response
+
+        response = requests.get(
+            f"{self.url}/nodes.json", headers=self.headers, timeout=self.timeout, verify=self.verify
+        )
+        response.raise_for_status()
+        return response
 
     def reload(self) -> None:
         try:
