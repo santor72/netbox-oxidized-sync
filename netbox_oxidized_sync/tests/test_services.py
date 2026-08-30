@@ -4,7 +4,7 @@ from unittest.mock import Mock, patch
 
 import requests
 from dcim.models import Device, DeviceRole, DeviceType, Manufacturer, Site
-from django.test import TestCase, override_settings
+from django.test import TestCase, TransactionTestCase, override_settings
 from ipam.models import IPAddress
 from netbox_device_identification.models import SysObjectIDMapping
 
@@ -302,3 +302,37 @@ class ExternalServiceTestCase(TestCase):
             },
         )
         fake_utils.ZabbixConnection.assert_called_once_with(server)
+
+
+class OnboardingTransactionTestCase(TransactionTestCase):
+    """Ensure onboarding works in a real request transaction, not just TestCase's wrapper."""
+
+    def test_onboarding_locks_candidate_and_creates_binding(self):
+        manufacturer = Manufacturer.objects.create(
+            name="ZTE onboarding transaction",
+            slug="zte-onboarding-transaction",
+        )
+        device_type = DeviceType.objects.create(
+            manufacturer=manufacturer,
+            model="C320",
+            slug="zte-c320-onboarding-transaction",
+        )
+        site = Site.objects.create(name="Onboarding site", slug="onboarding-site")
+        role = DeviceRole.objects.create(name="OLT", slug="olt-onboarding-transaction")
+        candidate = DiscoveryCandidate.objects.create(
+            node_name="new-olt",
+            group="gpon",
+            device_type=device_type,
+        )
+
+        device = onboard_candidate(
+            candidate=candidate,
+            site=site,
+            role=role,
+            name="OLT-NEW",
+            device_type=device_type,
+        )
+
+        candidate.refresh_from_db()
+        self.assertEqual(candidate.accepted_device, device)
+        self.assertTrue(OxidizedBinding.objects.filter(device=device, node_name="new-olt").exists())

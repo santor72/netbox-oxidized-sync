@@ -468,6 +468,7 @@ def _assert_ip_available(cidr: str):
         raise ValidationError({"address": f"Management IP {host} is already assigned to another object."})
 
 
+@transaction.atomic
 def onboard_candidate(
     *,
     candidate: DiscoveryCandidate,
