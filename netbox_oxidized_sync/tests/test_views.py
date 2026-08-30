@@ -4,6 +4,9 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
+from netbox_oxidized_sync.choices import SyncDirectionChoices
+from netbox_oxidized_sync.models import DiscoveryCandidate, SyncRun
+
 
 class DiscoverViewTestCase(TestCase):
     @classmethod
@@ -22,3 +25,14 @@ class DiscoverViewTestCase(TestCase):
 
         self.assertRedirects(response, reverse("plugins:netbox_oxidized_sync:discoverycandidate_list"))
         enqueue_once.assert_called_once_with()
+
+    def test_candidate_and_sync_run_lists_do_not_require_unregistered_edit_views(self):
+        DiscoveryCandidate.objects.create(node_name="unmatched-olt", group="gpon")
+        SyncRun.objects.create(direction=SyncDirectionChoices.DISCOVERY)
+        self.client.force_login(self.user)
+
+        candidates = self.client.get(reverse("plugins:netbox_oxidized_sync:discoverycandidate_list"))
+        sync_runs = self.client.get(reverse("plugins:netbox_oxidized_sync:syncrun_list"))
+
+        self.assertEqual(candidates.status_code, 200)
+        self.assertEqual(sync_runs.status_code, 200)
