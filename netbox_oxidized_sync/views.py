@@ -119,8 +119,8 @@ class DiscoverView(PermissionRequiredMixin, View):
         return render(request, "netbox_oxidized_sync/discover.html")
 
     def post(self, request):
-        DiscoverOxidizedNodesJob.enqueue()
-        messages.success(request, "Oxidized discovery Job has been queued.")
+        DiscoverOxidizedNodesJob.enqueue_once()
+        messages.success(request, "Oxidized discovery Job has been queued or is already running.")
         return redirect("plugins:netbox_oxidized_sync:discoverycandidate_list")
 
 
@@ -204,6 +204,6 @@ class CandidateRefreshView(PermissionRequiredMixin, View):
 
     def post(self, request, pk):
         candidate = get_object_or_404(DiscoveryCandidate.objects.all(), pk=pk)
-        DiscoverOxidizedNodesJob.enqueue()
-        messages.success(request, f"Discovery refresh for {candidate.node_name} has been queued.")
+        DiscoverOxidizedNodesJob.enqueue_once()
+        messages.success(request, f"Discovery refresh for {candidate.node_name} has been queued or is already running.")
         return redirect(candidate.get_absolute_url())
