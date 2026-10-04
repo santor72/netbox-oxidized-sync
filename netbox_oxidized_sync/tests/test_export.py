@@ -142,3 +142,75 @@ class OxidizedExportTestCase(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["count"], 1)
         self.assertEqual(response.json()["results"][0]["value"], "olt-api-alias")
+
+    def test_alias_resolver_searches_every_source(self):
+        DeviceAlias.objects.create(
+            device=self.device,
+            source=DeviceAlias.Source.ZABBIX_HOST,
+            value="GPON-MSK-01",
+        )
+        DeviceAlias.objects.create(
+            device=self.device,
+            source=DeviceAlias.Source.MANUAL,
+            value="gpon-mSk-01",
+        )
+        user = get_user_model().objects.create_superuser(
+            username="alias-resolver",
+            email="alias-resolver@example.test",
+            password="not-used-by-test",
+        )
+        self.client.force_login(user)
+
+        response = self.client.get(
+            reverse("plugins-api:netbox_oxidized_sync-api:resolve_device"),
+            {"name": "  GPON-MSK-01  "},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["device"]["id"], self.device.pk)
+        self.assertEqual(response.json()["normalized_name"], "gpon-msk-01")
+        self.assertEqual({item["source"] for item in response.json()["aliases"]}, {"zabbix_host", "manual"})
+
+    def test_alias_resolver_returns_conflict_for_multiple_devices(self):
+        second_device = Device.objects.create(
+            name="OLT-NETBOX-SECOND",
+            site=self.device.site,
+            role=self.role,
+            device_type=self.device.device_type,
+        )
+        DeviceAlias.objects.create(
+            device=self.device,
+            source=DeviceAlias.Source.ZABBIX_HOST,
+            value="shared-name",
+        )
+        DeviceAlias.objects.create(
+            device=second_device,
+            source=DeviceAlias.Source.MANUAL,
+            value="shared-name",
+        )
+        user = get_user_model().objects.create_superuser(
+            username="alias-resolver-conflict",
+            email="alias-resolver-conflict@example.test",
+            password="not-used-by-test",
+        )
+        self.client.force_login(user)
+
+        response = self.client.get(
+            reverse("plugins-api:netbox_oxidized_sync-api:resolve_device"),
+            {"name": "shared-name"},
+        )
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()["device_ids"], sorted([self.device.pk, second_device.pk]))
+
+    def test_alias_resolver_requires_name(self):
+        user = get_user_model().objects.create_superuser(
+            username="alias-resolver-empty",
+            email="alias-resolver-empty@example.test",
+            password="not-used-by-test",
+        )
+        self.client.force_login(user)
+
+        response = self.client.get(reverse("plugins-api:netbox_oxidized_sync-api:resolve_device"))
+
+        self.assertEqual(response.status_code, 400)

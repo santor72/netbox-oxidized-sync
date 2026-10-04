@@ -11,4 +11,5 @@ router.register("sync-runs", views.SyncRunViewSet)
 
 urlpatterns = router.urls + [
     path("oxidized/nodes/", views.OxidizedHTTPSourceView.as_view(), name="oxidized_nodes"),
+    path("resolve-device/", views.ResolveDeviceByAliasView.as_view(), name="resolve_device"),
 ]
