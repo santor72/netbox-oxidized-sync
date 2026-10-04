@@ -217,8 +217,10 @@ class SNMPResolver:
                     target,
                     *(ObjectType(ObjectIdentity(oid)) for oid in self.OIDS.values()),
                 )
-                if error_indication or error_status:
-                    return {}
+                if error_indication:
+                    raise IntegrationError(f"SNMP lookup failed for {host}: {error_indication}")
+                if error_status:
+                    raise IntegrationError(f"SNMP lookup failed for {host}: {error_status.prettyPrint()}")
                 return {key: str(value) for key, (_, value) in zip(self.OIDS, var_binds, strict=True)}
 
             return asyncio.run(_get())
