@@ -1,0 +1,29 @@
+{% extends 'generic/object.html' %}
+
+{% block content %}
+  <div class="row">
+    <div class="col col-md-6">
+      <div class="card">
+        <h2 class="card-header">Oxidized binding</h2>
+        <table class="table table-hover card-body">
+          <tr><th>Device</th><td>{{ object.device }}</td></tr>
+          <tr><th>Node name</th><td>{{ object.node_name }}</td></tr>
+          <tr><th>Group</th><td>{{ object.group|default:'—' }}</td></tr>
+          <tr><th>Model</th><td>{{ object.model|default:'—' }}</td></tr>
+          <tr><th>Node IP</th><td>{{ object.node_ip|default:'—' }}</td></tr>
+          <tr><th>Last seen</th><td>{{ object.last_seen|default:'—' }}</td></tr>
+        </table>
+      </div>
+    </div>
+    <div class="col col-md-6">
+      <div class="card">
+        <h2 class="card-header">Synchronization status</h2>
+        <table class="table table-hover card-body">
+          <tr><th>Status</th><td>{{ object.last_sync_status|default:'—' }}</td></tr>
+          <tr><th>Marker</th><td>{{ object.marker|default:'—' }}</td></tr>
+          <tr><th>Last error</th><td>{{ object.last_error|default:'—' }}</td></tr>
+        </table>
+      </div>
+    </div>
+  </div>
+{% endblock content %}

@@ -1,11 +1,12 @@
 from unittest.mock import patch
 
+from dcim.models import Device, DeviceRole, DeviceType, Manufacturer, Site
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
 from netbox_oxidized_sync.choices import SyncDirectionChoices
-from netbox_oxidized_sync.models import DiscoveryCandidate, SyncRun
+from netbox_oxidized_sync.models import DiscoveryCandidate, OxidizedBinding, SyncRun
 
 
 class DiscoverViewTestCase(TestCase):
@@ -36,3 +37,26 @@ class DiscoverViewTestCase(TestCase):
 
         self.assertEqual(candidates.status_code, 200)
         self.assertEqual(sync_runs.status_code, 200)
+
+    def test_binding_detail_view_renders(self):
+        manufacturer = Manufacturer.objects.create(name="Binding test manufacturer", slug="binding-test-manufacturer")
+        device_type = DeviceType.objects.create(
+            manufacturer=manufacturer,
+            model="Binding test device",
+            slug="binding-test-device",
+        )
+        site = Site.objects.create(name="Binding test site", slug="binding-test-site")
+        role = DeviceRole.objects.create(name="Binding test role", slug="binding-test-role")
+        device = Device.objects.create(
+            name="binding-test-device",
+            site=site,
+            role=role,
+            device_type=device_type,
+        )
+        binding = OxidizedBinding.objects.create(device=device, node_name="binding-test-node")
+        self.client.force_login(self.user)
+
+        response = self.client.get(reverse("plugins:netbox_oxidized_sync:oxidizedbinding", args=[binding.pk]))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "binding-test-node")

@@ -1,0 +1,28 @@
+{% extends 'generic/object.html' %}
+
+{% block content %}
+  <div class="row">
+    <div class="col col-md-6">
+      <div class="card">
+        <h2 class="card-header">Synchronization run</h2>
+        <table class="table table-hover card-body">
+          <tr><th>Direction</th><td>{{ object.get_direction_display }}</td></tr>
+          <tr><th>Status</th><td>{{ object.get_status_display }}</td></tr>
+          <tr><th>Started</th><td>{{ object.started }}</td></tr>
+          <tr><th>Completed</th><td>{{ object.completed|default:'—' }}</td></tr>
+          <tr><th>Job</th><td>{{ object.job|default:'—' }}</td></tr>
+        </table>
+      </div>
+    </div>
+    <div class="col col-md-6">
+      <div class="card">
+        <h2 class="card-header">Result</h2>
+        <table class="table table-hover card-body">
+          <tr><th>Totals</th><td><pre class="mb-0">{{ object.totals }}</pre></td></tr>
+          <tr><th>Warnings</th><td><pre class="mb-0">{{ object.warnings }}</pre></td></tr>
+          <tr><th>Errors</th><td><pre class="mb-0">{{ object.errors }}</pre></td></tr>
+        </table>
+      </div>
+    </div>
+  </div>
+{% endblock content %}
