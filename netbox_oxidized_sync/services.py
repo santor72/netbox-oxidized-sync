@@ -200,6 +200,7 @@ class SNMPResolver:
 
             from pysnmp.hlapi.v3arch.asyncio import (  # type: ignore[import-not-found]
                 CommunityData,
+                ContextData,
                 ObjectIdentity,
                 ObjectType,
                 SnmpEngine,
@@ -215,6 +216,7 @@ class SNMPResolver:
                     SnmpEngine(),
                     CommunityData(community),
                     target,
+                    ContextData(),
                     *(ObjectType(ObjectIdentity(oid)) for oid in self.OIDS.values()),
                 )
                 if error_indication:
@@ -226,6 +228,8 @@ class SNMPResolver:
             return asyncio.run(_get())
         except ImportError:
             return {}
+        except IntegrationError:
+            raise
         except Exception as exc:
             raise IntegrationError(f"SNMP lookup failed for {host}: {exc}") from exc
 
