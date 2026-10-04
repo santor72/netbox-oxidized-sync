@@ -288,6 +288,34 @@ class DiscoveryService:
         self.models = ModelResolver()
         self.errors: list[str] = []
 
+    def _enrich_node(self, node: OxidizedNode) -> tuple[dict[str, str], list[str]]:
+        """Collect external identity data without making discovery fail."""
+        enrichment: dict[str, str] = {}
+        errors = []
+        try:
+            enrichment = self.zabbix.resolve(ip=node.ip, names=[node.name])
+        except IntegrationError as exc:
+            errors.append(str(exc))
+        if not enrichment.get("sys_object_id"):
+            try:
+                enrichment = {**enrichment, **self.snmp.resolve(node.ip)}
+            except IntegrationError as exc:
+                errors.append(str(exc))
+        return enrichment, errors
+
+    @staticmethod
+    def _upsert_enrichment_aliases(device, enrichment: dict[str, str], *, now):
+        errors = []
+        for source, value in (
+            (DeviceAlias.Source.KEY_ZABBIX_HOST, enrichment.get("zabbix_host", "")),
+            (DeviceAlias.Source.KEY_ZABBIX_SYSNAME, enrichment.get("sys_name", "")),
+        ):
+            try:
+                _upsert_discovery_alias(device, source, value, now=now)
+            except ValidationError as exc:
+                errors.append(str(exc))
+        return errors
+
     @transaction.atomic
     def process_node(self, node: OxidizedNode) -> tuple[str, DiscoveryCandidate | OxidizedBinding]:
         identity = self.identity.resolve(node)
@@ -295,6 +323,11 @@ class DiscoveryService:
         if identity.device:
             binding = _upsert_binding(identity.device, node, now=now, status="matched")
             _upsert_discovery_alias(identity.device, DeviceAlias.Source.KEY_OXIDIZED, node.name, node.group, now=now)
+            enrichment, errors = self._enrich_node(node)
+            errors.extend(self._upsert_enrichment_aliases(identity.device, enrichment, now=now))
+            if errors:
+                binding.last_error = "; ".join(errors)
+                binding.save(update_fields=("last_error", "last_updated"))
             return "bound", binding
 
         candidate, _ = DiscoveryCandidate.objects.get_or_create(
@@ -319,17 +352,7 @@ class DiscoveryService:
             )
             return "candidate", candidate
 
-        enrichment: dict[str, str] = {}
-        errors = []
-        try:
-            enrichment = self.zabbix.resolve(ip=node.ip, names=[node.name])
-        except IntegrationError as exc:
-            errors.append(str(exc))
-        if not enrichment.get("sys_object_id"):
-            try:
-                enrichment = {**enrichment, **self.snmp.resolve(node.ip)}
-            except IntegrationError as exc:
-                errors.append(str(exc))
+        enrichment, errors = self._enrich_node(node)
         candidate.sys_object_id = enrichment.get("sys_object_id", "")
         candidate.sys_name = enrichment.get("sys_name", "")
         candidate.sys_descr = enrichment.get("sys_descr", "")

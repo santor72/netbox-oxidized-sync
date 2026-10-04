@@ -32,6 +32,11 @@ class StubResolver:
         return self.result
 
 
+class FailingResolver:
+    def resolve(self, *args, **kwargs):
+        raise IntegrationError("Source is unavailable")
+
+
 class DiscoveryServiceTestCase(TestCase):
     @classmethod
     def setUpTestData(cls):
@@ -49,7 +54,7 @@ class DiscoveryServiceTestCase(TestCase):
     def _service(self, zabbix=None, snmp=None):
         return DiscoveryService(oxidized=object(), zabbix=StubResolver(zabbix), snmp=StubResolver(snmp))
 
-    def test_unique_primary_ip_creates_binding_not_candidate(self):
+    def test_unique_primary_ip_creates_binding_and_enrichment_aliases(self):
         ip = IPAddress.objects.create(address="192.0.2.10/32")
         device = Device.objects.create(
             name="OLT-01",
@@ -58,7 +63,13 @@ class DiscoveryServiceTestCase(TestCase):
             device_type=self.device_type,
             primary_ip4=ip,
         )
-        outcome, binding = self._service().process_node(
+        outcome, binding = self._service(
+            zabbix={
+                "sys_object_id": "1.3.6.1.4.1.3902.1082",
+                "sys_name": "OLT-SNMP-01",
+                "zabbix_host": "zbx-olt-01",
+            }
+        ).process_node(
             OxidizedNode(name="external-name", ip="192.0.2.10", group="gpon")
         )
 
@@ -66,6 +77,67 @@ class DiscoveryServiceTestCase(TestCase):
         self.assertEqual(binding.device, device)
         self.assertFalse(DiscoveryCandidate.objects.exists())
         self.assertEqual(OxidizedBinding.objects.get().node_name, "external-name")
+        self.assertSetEqual(
+            set(DeviceAlias.objects.filter(device=device).values_list("source", "value")),
+            {
+                (DeviceAlias.Source.OXIDIZED, "external-name"),
+                (DeviceAlias.Source.ZABBIX_HOST, "zbx-olt-01"),
+                (DeviceAlias.Source.ZABBIX_SYSNAME, "OLT-SNMP-01"),
+            },
+        )
+
+    def test_binding_survives_enrichment_failure(self):
+        ip = IPAddress.objects.create(address="192.0.2.12/32")
+        device = Device.objects.create(
+            name="OLT-02",
+            site=self.site,
+            role=self.role,
+            device_type=self.device_type,
+            primary_ip4=ip,
+        )
+        service = DiscoveryService(oxidized=object(), zabbix=FailingResolver(), snmp=FailingResolver())
+
+        outcome, binding = service.process_node(OxidizedNode(name="external-02", ip="192.0.2.12", group="gpon"))
+
+        self.assertEqual(outcome, "bound")
+        self.assertEqual(binding.device, device)
+        self.assertIn("Source is unavailable", binding.last_error)
+        self.assertTrue(
+            DeviceAlias.objects.filter(
+                device=device,
+                source=DeviceAlias.Source.OXIDIZED,
+                value="external-02",
+            ).exists()
+        )
+
+    def test_binding_survives_enrichment_alias_conflict(self):
+        ip = IPAddress.objects.create(address="192.0.2.13/32")
+        device = Device.objects.create(
+            name="OLT-03",
+            site=self.site,
+            role=self.role,
+            device_type=self.device_type,
+            primary_ip4=ip,
+        )
+        other_device = Device.objects.create(
+            name="OLT-04",
+            site=self.site,
+            role=self.role,
+            device_type=self.device_type,
+        )
+        DeviceAlias.objects.create(
+            device=other_device,
+            source=DeviceAlias.Source.ZABBIX_HOST,
+            value="zbx-olt-conflict",
+        )
+
+        outcome, binding = self._service(zabbix={"zabbix_host": "zbx-olt-conflict"}).process_node(
+            OxidizedNode(name="external-03", ip="192.0.2.13", group="gpon")
+        )
+
+        self.assertEqual(outcome, "bound")
+        self.assertEqual(binding.device, device)
+        self.assertIn("already assigned", binding.last_error)
 
     def test_unknown_node_creates_enriched_candidate_not_device(self):
         initial_devices = Device.objects.count()
