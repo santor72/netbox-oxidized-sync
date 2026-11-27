@@ -1,0 +1,53 @@
+{% extends 'generic/_base.html' %}
+
+{% block title %}Alias conflicts ({{ conflicts|length }}){% endblock %}
+
+{% block content %}
+  <div class="card">
+    <div class="table-responsive">
+      <table class="table table-hover">
+        <thead>
+          <tr>
+            <th scope="col">PPPoE alias</th>
+            <th scope="col">Current device</th>
+            <th scope="col">Last seen on current device</th>
+            <th scope="col">Observed device</th>
+            <th scope="col">First observed</th>
+            <th scope="col">Last observed</th>
+            <th scope="col">Configuration directive</th>
+            <th scope="col">Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for conflict in conflicts %}
+            <tr>
+              <td><a href="{{ conflict.alias.get_absolute_url }}">{{ conflict.alias.value }}</a></td>
+              <td><a href="{{ conflict.owner.get_absolute_url }}">{{ conflict.owner }}</a></td>
+              <td>{{ conflict.alias.last_seen|default_if_none:"—" }}</td>
+              <td><a href="{{ conflict.observed_device.get_absolute_url }}">{{ conflict.observed_device }}</a></td>
+              <td>{{ conflict.first_seen }}</td>
+              <td>{{ conflict.last_seen }}</td>
+              <td><code>{{ conflict.directive }}</code></td>
+              <td>
+                {% if conflict.pk in transferable %}
+                  <form method="post" action="{% url 'plugins:netbox_oxidized_sync:aliasconflict_transfer' conflict.pk %}">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-warning btn-sm">Transfer to {{ conflict.observed_device }}</button>
+                  </form>
+                {% endif %}
+                {% if conflict.pk in closable %}
+                  <form method="post" action="{% url 'plugins:netbox_oxidized_sync:aliasconflict_close' conflict.pk %}">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-outline-secondary btn-sm">Close after correction</button>
+                  </form>
+                {% endif %}
+              </td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="8">No open alias conflicts.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+{% endblock %}

@@ -152,3 +152,30 @@ class SyncRun(NetBoxModel):
 
     def get_absolute_url(self):
         return reverse("plugins:netbox_oxidized_sync:syncrun", args=[self.pk])
+
+
+class AliasConflict(NetBoxModel):
+    alias = models.ForeignKey(DeviceAlias, on_delete=models.CASCADE, related_name="conflicts")
+    owner = models.ForeignKey("dcim.Device", on_delete=models.CASCADE, related_name="+")
+    observed_device = models.ForeignKey("dcim.Device", on_delete=models.CASCADE, related_name="+")
+    directive = models.CharField(max_length=512)
+    first_seen = models.DateTimeField()
+    last_seen = models.DateTimeField()
+    resolved_at = models.DateTimeField(null=True, blank=True)
+    resolved_by = models.ForeignKey("users.User", on_delete=models.SET_NULL, null=True, blank=True)
+
+    class Meta:
+        ordering = ("-last_seen", "pk")
+        constraints = (
+            models.UniqueConstraint(
+                fields=("alias", "owner", "observed_device"),
+                condition=Q(resolved_at__isnull=True),
+                name="oxidized_sync_open_alias_conflict_unique",
+            ),
+        )
+
+    def __str__(self):
+        return f"{self.alias.value}: {self.owner} → {self.observed_device}"
+
+    def get_absolute_url(self):
+        return reverse("plugins:netbox_oxidized_sync:aliasconflict_list")

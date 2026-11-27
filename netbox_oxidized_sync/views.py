@@ -1,6 +1,8 @@
 from dcim.models import Device
 from django.contrib import messages
 from django.contrib.auth.mixins import PermissionRequiredMixin
+from django.core.exceptions import ValidationError
+from django.db.models import F
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views import View
 from netbox.views import generic
@@ -8,7 +10,8 @@ from utilities.views import ViewTab, register_model_view
 
 from . import filtersets, forms, tables
 from .jobs import DiscoverOxidizedNodesJob
-from .models import DeviceAlias, DiscoveryCandidate, OxidizedBinding, SyncRun
+from .models import AliasConflict, DeviceAlias, DiscoveryCandidate, OxidizedBinding, SyncRun
+from .pppoe_sync import close_alias_conflict, transfer_alias
 from .services import IntegrationError, OxidizedClient, merge_candidate, onboard_candidate, reject_candidate
 
 
@@ -207,3 +210,50 @@ class CandidateRefreshView(PermissionRequiredMixin, View):
         DiscoverOxidizedNodesJob.enqueue_once()
         messages.success(request, f"Discovery refresh for {candidate.node_name} has been queued or is already running.")
         return redirect(candidate.get_absolute_url())
+
+
+class AliasConflictView(PermissionRequiredMixin, View):
+    permission_required = (
+        "netbox_oxidized_sync.view_aliasconflict",
+        "netbox_oxidized_sync.view_devicealias",
+        "dcim.view_device",
+    )
+
+    def get_queryset(self, request):
+        devices = Device.objects.restrict(request.user, "view")
+        aliases = DeviceAlias.objects.restrict(request.user, "view")
+        return AliasConflict.objects.restrict(request.user, "view").filter(
+            alias__in=aliases,
+            owner__in=devices,
+            owner_id=F("alias__device_id"),
+            observed_device__in=devices,
+            resolved_at__isnull=True,
+        )
+
+    def get(self, request, pk=None, *, close=False):
+        conflicts = self.get_queryset(request).select_related("alias", "owner", "observed_device")
+        editable_aliases = DeviceAlias.objects.restrict(request.user, "change")
+        editable_conflicts = AliasConflict.objects.restrict(request.user, "change")
+        closable = conflicts.filter(pk__in=editable_conflicts)
+        return render(request, "netbox_oxidized_sync/aliasconflicts.html", {
+            "conflicts": list(conflicts),
+            "closable": set(closable.values_list("pk", flat=True)),
+            "transferable": set(closable.filter(alias__in=editable_aliases).values_list("pk", flat=True)),
+        })
+
+    def post(self, request, pk=None, *, close=False):
+        editable_conflicts = AliasConflict.objects.restrict(request.user, "change")
+        conflicts = self.get_queryset(request).filter(pk__in=editable_conflicts)
+        if not close:
+            conflicts = conflicts.filter(alias__in=DeviceAlias.objects.restrict(request.user, "change"))
+        conflict = get_object_or_404(conflicts, pk=pk)
+        try:
+            if close:
+                close_alias_conflict(conflict, request.user)
+                messages.success(request, "PPPoE alias conflict closed.")
+            else:
+                transfer_alias(conflict, request.user)
+                messages.success(request, "PPPoE alias transferred.")
+        except ValidationError as exc:
+            messages.error(request, exc.messages[0])
+        return redirect("plugins:netbox_oxidized_sync:aliasconflict_list")

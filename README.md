@@ -130,3 +130,42 @@ python /path/to/netbox/netbox/manage.py test netbox_oxidized_sync.tests
 The architecture and implementation plan are in the workspace documentation:
 `docs/olt_plugins/architecture.md`, `docs/olt_plugins/device-identification.md`, `docs/olt_plugins/oxidized-sync.md`, and
 `docs/olt_plugins/oxidized-sync-development-plan.md`.
+
+## PPPoE Circuit ID aliases
+
+Each discovery run reads saved Oxidized configurations for matching device
+types, including devices that already have bindings. The job records observed
+device identifiers as `pppoe_circuit_id` aliases, tags discovery-managed
+records with `oxidized-config`, and updates their `last_seen`. Previously
+observed aliases remain available with their last observation date.
+
+The parser uses the NetBox device type slug. It reads ZTE C300/C320/C620
+profiles, D-Link per-port settings, C-Data FD1204S named and MAC-based
+formats, and the BDCOM P3310/P3608 self-defined format with the
+`hostname` field enabled. For D-Link IP mode it can read the System
+interface address from the backup. To supply values that are absent
+from a backup, configure the relevant Device custom fields:
+
+| Field | Type | Value |
+| --- | --- | --- |
+| `pppoe_ia_mac` | Text | MAC used by PPPoE IA, including the in-band MAC for ZTE |
+| `pppoe_ia_ip` | Text | Switch IP used by D-Link PPPoE IA |
+| `pppoe_ia_port_count` | Integer | Last physical port number when D-Link per-port overrides leave the applicability of `ports all` uncertain |
+
+To preview extraction from the configured Oxidized server without writing to
+NetBox, run `python manage.py preview_pppoe_aliases`. The command emits JSON
+lines with the node, device type, values and matching directives, or warnings.
+To check an exported configuration directly, pass its path and the NetBox
+device type slug, for example
+`python manage.py preview_pppoe_aliases ./olt.cfg --model zte-zxa10-c320`.
+File preview also accepts `--olt-mac`, `--switch-ip`, and `--port-count`
+for values normally provided through Device custom fields.
+
+Open **Oxidized Sync → Alias conflicts** when an identifier is already assigned
+to another device. The page shows the open count, both devices, dates and the
+matching directive. An operator with change permissions for Device Alias and
+Alias Conflict can transfer the record. The conflict retains the operator and
+resolution time. After correcting a duplicate on the device, an operator with
+change permission for Alias Conflict can select **Close after correction**.
+If discovery sees the duplicate again, it creates a new open conflict.
+Apply the plugin migration before using this feature.

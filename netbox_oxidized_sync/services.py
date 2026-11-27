@@ -17,6 +17,8 @@ from netbox_device_identification.models import SysObjectIDMapping
 
 from .choices import CandidateStatusChoices, DiscoverySourceChoices, ManagedByChoices
 from .models import DeviceAlias, DiscoveryCandidate, OxidizedBinding, normalize_alias
+from .pppoe import SUPPORTED_TYPES
+from .pppoe_sync import extract_for_device, record_alias
 
 
 class IntegrationError(RuntimeError):
@@ -322,6 +324,25 @@ class DiscoveryService:
                 errors.append(str(exc))
         return errors
 
+    def inspect_configuration(self, node, device):
+        configuration = self.oxidized.fetch_configuration(node_name=node.name, group=node.group)
+        return extract_for_device(device, configuration)
+
+    def _sync_pppoe_aliases(self, node, device, now):
+        if device.device_type.slug not in SUPPORTED_TYPES:
+            return []
+        try:
+            extraction = self.inspect_configuration(node, device)
+        except IntegrationError as exc:
+            return [str(exc)]
+        warnings = [extraction.warning] if extraction.warning else []
+        for value, directive in sorted(extraction.aliases.items(), key=lambda item: normalize_alias(item[0])):
+            try:
+                record_alias(device, value, directive, now)
+            except ValidationError as exc:
+                warnings.extend(exc.messages)
+        return warnings
+
     @transaction.atomic
     def process_node(self, node: OxidizedNode) -> tuple[str, DiscoveryCandidate | OxidizedBinding]:
         identity = self.identity.resolve(node)
@@ -331,6 +352,9 @@ class DiscoveryService:
             _upsert_discovery_alias(identity.device, DeviceAlias.Source.KEY_OXIDIZED, node.name, node.group, now=now)
             enrichment, errors = self._enrich_node(node)
             errors.extend(self._upsert_enrichment_aliases(identity.device, enrichment, now=now))
+            pppoe_warnings = self._sync_pppoe_aliases(node, identity.device, now)
+            self.errors.extend(f"{node.name} ({node.group}): {warning}" for warning in pppoe_warnings)
+            errors.extend(pppoe_warnings)
             if errors:
                 binding.last_error = "; ".join(errors)
                 binding.save(update_fields=("last_error", "last_updated"))

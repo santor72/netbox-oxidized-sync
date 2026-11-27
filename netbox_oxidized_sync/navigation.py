@@ -17,6 +17,15 @@ menu = PluginMenu(
                 ),
                 PluginMenuItem(link="plugins:netbox_oxidized_sync:oxidizedbinding_list", link_text="Bindings"),
                 PluginMenuItem(link="plugins:netbox_oxidized_sync:devicealias_list", link_text="Aliases"),
+                PluginMenuItem(
+                    link="plugins:netbox_oxidized_sync:aliasconflict_list",
+                    link_text="Alias conflicts",
+                    permissions=(
+                        "netbox_oxidized_sync.view_aliasconflict",
+                        "netbox_oxidized_sync.view_devicealias",
+                        "dcim.view_device",
+                    ),
+                ),
                 PluginMenuItem(link="plugins:netbox_oxidized_sync:syncrun_list", link_text="Sync runs"),
             ),
         ),

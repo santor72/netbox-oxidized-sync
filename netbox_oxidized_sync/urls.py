@@ -4,6 +4,9 @@ from netbox.views.generic import ObjectChangeLogView
 from . import models, views
 
 urlpatterns = [
+    path("alias-conflicts/", views.AliasConflictView.as_view(), name="aliasconflict_list"),
+    path("alias-conflicts/<int:pk>/transfer/", views.AliasConflictView.as_view(), name="aliasconflict_transfer"),
+    path("alias-conflicts/<int:pk>/close/", views.AliasConflictView.as_view(), {"close": True}, "aliasconflict_close"),
     path("aliases/", views.DeviceAliasListView.as_view(), name="devicealias_list"),
     path("aliases/add/", views.DeviceAliasEditView.as_view(), name="devicealias_add"),
     path("aliases/<int:pk>/", views.DeviceAliasView.as_view(), name="devicealias"),

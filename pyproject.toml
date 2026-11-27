@@ -19,7 +19,7 @@ dev = ["ruff"]
 include = ["netbox_oxidized_sync*"]
 
 [tool.setuptools.package-data]
-netbox_oxidized_sync = ["templates/**/*", "migrations/*"]
+netbox_oxidized_sync = ["templates/**/*", "migrations/*", "tests/fixtures/*.cfg"]
 
 [tool.ruff]
 line-length = 120
