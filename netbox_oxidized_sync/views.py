@@ -94,7 +94,8 @@ class OxidizedBindingDeleteView(generic.ObjectDeleteView):
 class DiscoveryCandidateListView(generic.ObjectListView):
     queryset = DiscoveryCandidate.objects.select_related("manufacturer", "device_type", "platform")
     table = tables.DiscoveryCandidateTable
-    filterset = filtersets.DiscoveryCandidateFilterSet
+    filterset = filtersets.DiscoveryCandidateQueueFilterSet
+    filterset_form = forms.DiscoveryCandidateFilterForm
 
 
 @register_model_view(DiscoveryCandidate)

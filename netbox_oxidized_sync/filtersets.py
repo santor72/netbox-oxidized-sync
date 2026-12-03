@@ -2,6 +2,7 @@ import django_filters
 from django.db.models import Q
 from netbox.filtersets import NetBoxModelFilterSet
 
+from .choices import CandidateStatusChoices
 from .models import DeviceAlias, DiscoveryCandidate, OxidizedBinding, SyncRun
 
 
@@ -38,6 +39,16 @@ class DiscoveryCandidateFilterSet(NetBoxModelFilterSet):
             return queryset
         errors = Q(conflict_reason__gt="") | Q(evidence__has_key="errors")
         return queryset.filter(errors) if value else queryset.exclude(errors)
+
+
+class DiscoveryCandidateQueueFilterSet(DiscoveryCandidateFilterSet):
+    status = django_filters.MultipleChoiceFilter(choices=CandidateStatusChoices)
+
+    def filter_queryset(self, queryset):
+        queryset = super().filter_queryset(queryset)
+        if self.form.cleaned_data.get("status"):
+            return queryset
+        return queryset.exclude(status__in=(CandidateStatusChoices.ACCEPTED, CandidateStatusChoices.REJECTED))
 
 
 class SyncRunFilterSet(NetBoxModelFilterSet):

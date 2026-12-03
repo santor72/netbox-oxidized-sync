@@ -2,10 +2,11 @@ from dcim.choices import DeviceStatusChoices
 from dcim.models import Device, DeviceRole, DeviceType, Site
 from django import forms
 from extras.models import Tag
-from netbox.forms import NetBoxModelForm
+from netbox.forms import NetBoxModelFilterSetForm, NetBoxModelForm
 from utilities.forms.fields import DynamicModelChoiceField, DynamicModelMultipleChoiceField
 from utilities.forms.rendering import FieldSet
 
+from .choices import CandidateStatusChoices
 from .models import DeviceAlias, DiscoveryCandidate, OxidizedBinding
 
 
@@ -19,6 +20,11 @@ class OxidizedBindingForm(NetBoxModelForm):
     class Meta:
         model = OxidizedBinding
         fields = ("device", "node_name", "group", "model", "node_ip", "marker")
+
+
+class DiscoveryCandidateFilterForm(NetBoxModelFilterSetForm):
+    model = DiscoveryCandidate
+    status = forms.MultipleChoiceField(choices=CandidateStatusChoices, required=False)
 
 
 class CandidateOnboardingForm(forms.Form):

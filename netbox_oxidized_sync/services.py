@@ -345,6 +345,13 @@ class DiscoveryService:
 
     @transaction.atomic
     def process_node(self, node: OxidizedNode) -> tuple[str, DiscoveryCandidate | OxidizedBinding]:
+        # Lock the candidate before the binding, as manual onboarding and merge do.
+        candidates = DiscoveryCandidate.objects.select_for_update().filter(
+            source=DiscoverySourceChoices.OXIDIZED,
+            node_name=node.name,
+            group=node.group,
+        )
+        candidate = candidates.first()
         identity = self.identity.resolve(node)
         now = timezone.now()
         if identity.device:
@@ -358,13 +365,25 @@ class DiscoveryService:
             if errors:
                 binding.last_error = "; ".join(errors)
                 binding.save(update_fields=("last_error", "last_updated"))
+            if candidate and candidate.status != CandidateStatusChoices.REJECTED:
+                candidate.status = CandidateStatusChoices.ACCEPTED
+                candidate.matched_device = identity.device
+                candidate.accepted_device = identity.device
+                candidate.node_ip = node.ip
+                candidate.oxidized_model = node.model
+                candidate.last_seen = now
+                candidate.conflict_reason = ""
+                if isinstance(candidate.evidence, dict):
+                    candidate.evidence.pop("errors", None)
+                candidate.save()
             return "bound", binding
 
-        candidate, _ = DiscoveryCandidate.objects.get_or_create(
-            source=DiscoverySourceChoices.OXIDIZED,
-            node_name=node.name,
-            group=node.group,
-        )
+        if candidate is None:
+            candidate, _ = candidates.get_or_create(
+                source=DiscoverySourceChoices.OXIDIZED,
+                node_name=node.name,
+                group=node.group,
+            )
         candidate.node_ip = node.ip
         candidate.oxidized_model = node.model
         candidate.last_seen = now

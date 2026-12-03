@@ -5,7 +5,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
-from netbox_oxidized_sync.choices import SyncDirectionChoices
+from netbox_oxidized_sync.choices import CandidateStatusChoices, SyncDirectionChoices
 from netbox_oxidized_sync.models import DiscoveryCandidate, OxidizedBinding, SyncRun
 
 
@@ -37,6 +37,23 @@ class DiscoverViewTestCase(TestCase):
 
         self.assertEqual(candidates.status_code, 200)
         self.assertEqual(sync_runs.status_code, 200)
+
+    def test_candidate_list_defaults_to_pending_review(self):
+        DiscoveryCandidate.objects.create(node_name="pending-olt")
+        DiscoveryCandidate.objects.create(node_name="accepted-olt", status=CandidateStatusChoices.ACCEPTED)
+        DiscoveryCandidate.objects.create(node_name="rejected-olt", status=CandidateStatusChoices.REJECTED)
+        self.client.force_login(self.user)
+        url = reverse("plugins:netbox_oxidized_sync:discoverycandidate_list")
+
+        response = self.client.get(url)
+        self.assertContains(response, "pending-olt")
+        self.assertNotContains(response, "accepted-olt")
+        self.assertNotContains(response, "rejected-olt")
+
+        history = self.client.get(url, {"status": [CandidateStatusChoices.ACCEPTED, CandidateStatusChoices.REJECTED]})
+        self.assertContains(history, "accepted-olt")
+        self.assertContains(history, "rejected-olt")
+        self.assertNotContains(history, "pending-olt")
 
     def test_binding_detail_view_renders(self):
         manufacturer = Manufacturer.objects.create(name="Binding test manufacturer", slug="binding-test-manufacturer")

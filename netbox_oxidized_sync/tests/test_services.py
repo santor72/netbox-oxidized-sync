@@ -110,6 +110,35 @@ class DiscoveryServiceTestCase(TestCase):
             ).exists()
         )
 
+    def test_discovery_resolves_previous_candidate_for_existing_binding(self):
+        device = Device.objects.create(name="OLT-01", site=self.site, role=self.role, device_type=self.device_type)
+        candidate = DiscoveryCandidate.objects.create(
+            node_name="external-name",
+            group="gpon",
+            status=CandidateStatusChoices.CONFLICT,
+            conflict_reason="Previous discovery failure",
+            evidence={"errors": ["Previous discovery failure"], "enrichment": {"sys_name": "OLT-01"}},
+        )
+        other_group = DiscoveryCandidate.objects.create(node_name="external-name", group="other")
+        existing_binding = OxidizedBinding.objects.create(device=device, node_name=candidate.node_name, group="gpon")
+        node = OxidizedNode(name=candidate.node_name, ip="192.0.2.10", group="gpon", model="zteolt")
+        service = self._service()
+
+        for _ in range(2):
+            outcome, binding = service.process_node(node)
+            self.assertEqual(outcome, "bound")
+            self.assertEqual(binding.pk, existing_binding.pk)
+
+        candidate.refresh_from_db()
+        other_group.refresh_from_db()
+        self.assertEqual(candidate.status, CandidateStatusChoices.ACCEPTED)
+        self.assertEqual(candidate.matched_device, device)
+        self.assertEqual(candidate.accepted_device, device)
+        self.assertEqual(candidate.last_seen, binding.last_seen)
+        self.assertEqual(candidate.conflict_reason, "")
+        self.assertEqual(candidate.evidence, {"enrichment": {"sys_name": "OLT-01"}})
+        self.assertEqual(other_group.status, CandidateStatusChoices.NEW)
+
     def test_binding_survives_enrichment_alias_conflict(self):
         ip = IPAddress.objects.create(address="192.0.2.13/32")
         device = Device.objects.create(
