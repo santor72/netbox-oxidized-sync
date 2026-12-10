@@ -1,0 +1,31 @@
+{% load i18n %}
+
+<div class="card">
+  <h5 class="card-header">{% trans "Aliases" %}</h5>
+  <table class="table table-hover attr-table mb-0">
+    <thead>
+      <tr>
+        <th scope="col">{% trans "Alias" %}</th>
+        <th scope="col">{% trans "Source" %}</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for alias in aliases %}
+        <tr>
+          <td class="text-break"><a href="{{ alias.get_absolute_url }}">{{ alias.value }}</a></td>
+          <td>
+            {{ alias.get_source_display }}
+            {% if alias.is_primary %}
+              <span class="badge text-bg-primary">{% trans "Primary" %}</span>
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <div class="card-footer">
+    <a href="{% url 'plugins:netbox_oxidized_sync:devicealias_list' %}?device_id={{ object.pk }}">
+      {% trans "View all aliases" %}
+    </a>
+  </div>
+</div>
