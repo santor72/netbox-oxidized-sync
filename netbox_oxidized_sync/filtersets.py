@@ -3,7 +3,7 @@ from django.db.models import Q
 from netbox.filtersets import NetBoxModelFilterSet
 
 from .choices import CandidateStatusChoices
-from .models import DeviceAlias, DiscoveryCandidate, OxidizedBinding, SyncRun
+from .models import AddressConflict, AddressObservation, DeviceAlias, DiscoveryCandidate, OxidizedBinding, SyncRun
 
 
 class DeviceAliasFilterSet(NetBoxModelFilterSet):
@@ -49,6 +49,26 @@ class DiscoveryCandidateQueueFilterSet(DiscoveryCandidateFilterSet):
         if self.form.cleaned_data.get("status"):
             return queryset
         return queryset.exclude(status__in=(CandidateStatusChoices.ACCEPTED, CandidateStatusChoices.REJECTED))
+
+
+class AddressObservationFilterSet(NetBoxModelFilterSet):
+    class Meta:
+        model = AddressObservation
+        fields = ("id", "device_id", "status", "vrf_name", "interface_name")
+
+    def search(self, queryset, name, value):
+        return queryset.filter(
+            Q(address__icontains=value) | Q(interface_name__icontains=value) | Q(host__icontains=value)
+        )
+
+
+class AddressConflictFilterSet(NetBoxModelFilterSet):
+    class Meta:
+        model = AddressConflict
+        fields = ("id", "kind", "observed_device_id")
+
+    def search(self, queryset, name, value):
+        return queryset.filter(Q(observation__address__icontains=value) | Q(detail__icontains=value))
 
 
 class SyncRunFilterSet(NetBoxModelFilterSet):

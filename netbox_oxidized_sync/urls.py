@@ -4,6 +4,21 @@ from netbox.views.generic import ObjectChangeLogView
 from . import models, views
 
 urlpatterns = [
+    path("address-conflicts/", views.AddressConflictView.as_view(), name="addressconflict_list"),
+    path(
+        "address-conflicts/<int:pk>/<str:action>/",
+        views.AddressConflictView.as_view(),
+        name="addressconflict_action",
+    ),
+    path("addresses/", views.AddressObservationListView.as_view(), name="addressobservation_list"),
+    path("addresses/sync/", views.AddressSyncView.as_view(), name="addressobservation_sync"),
+    path("addresses/<int:pk>/", views.AddressObservationView.as_view(), name="addressobservation"),
+    path(
+        "addresses/<int:pk>/changelog/",
+        ObjectChangeLogView.as_view(),
+        name="addressobservation_changelog",
+        kwargs={"model": models.AddressObservation},
+    ),
     path("alias-conflicts/", views.AliasConflictView.as_view(), name="aliasconflict_list"),
     path("alias-conflicts/<int:pk>/transfer/", views.AliasConflictView.as_view(), name="aliasconflict_transfer"),
     path("alias-conflicts/<int:pk>/close/", views.AliasConflictView.as_view(), {"close": True}, "aliasconflict_close"),

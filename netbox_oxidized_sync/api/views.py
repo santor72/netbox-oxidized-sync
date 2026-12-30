@@ -8,8 +8,18 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .. import filtersets
-from ..models import DeviceAlias, DiscoveryCandidate, OxidizedBinding, SyncRun, normalize_alias
+from ..models import (
+    AddressConflict,
+    AddressObservation,
+    DeviceAlias,
+    DiscoveryCandidate,
+    OxidizedBinding,
+    SyncRun,
+    normalize_alias,
+)
 from .serializers import (
+    AddressConflictSerializer,
+    AddressObservationSerializer,
     DeviceAliasSerializer,
     DiscoveryCandidateSerializer,
     OxidizedBindingSerializer,
@@ -39,6 +49,20 @@ class SyncRunViewSet(NetBoxModelViewSet):
     queryset = SyncRun.objects.all()
     serializer_class = SyncRunSerializer
     filterset_class = filtersets.SyncRunFilterSet
+
+
+class AddressObservationViewSet(NetBoxModelViewSet):
+    queryset = AddressObservation.objects.select_related("device", "ip_address", "interface")
+    serializer_class = AddressObservationSerializer
+    filterset_class = filtersets.AddressObservationFilterSet
+    http_method_names = ["get", "head", "options"]
+
+
+class AddressConflictViewSet(NetBoxModelViewSet):
+    queryset = AddressConflict.objects.select_related("observation", "ip_address", "owner", "observed_device")
+    serializer_class = AddressConflictSerializer
+    filterset_class = filtersets.AddressConflictFilterSet
+    http_method_names = ["get", "head", "options"]
 
 
 class ResolveDeviceByAliasView(APIView):

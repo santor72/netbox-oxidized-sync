@@ -6,6 +6,8 @@ from django.utils import timezone
 from netbox.models import NetBoxModel
 
 from .choices import (
+    AddressConflictKindChoices,
+    AddressObservationStatusChoices,
     AliasSourceChoices,
     CandidateStatusChoices,
     DiscoverySourceChoices,
@@ -179,3 +181,73 @@ class AliasConflict(NetBoxModel):
 
     def get_absolute_url(self):
         return reverse("plugins:netbox_oxidized_sync:aliasconflict_list")
+
+
+class AddressObservation(NetBoxModel):
+    device = models.ForeignKey("dcim.Device", on_delete=models.CASCADE, related_name="oxidized_addresses")
+    interface_name = models.CharField(max_length=100)
+    address = models.CharField(max_length=64)
+    host = models.CharField(max_length=64)
+    vrf_name = models.CharField(max_length=100, blank=True, default="")
+    secondary = models.BooleanField(default=False)
+    logical = models.BooleanField(default=False)
+    management = models.BooleanField(default=False)
+    directive = models.CharField(max_length=512, blank=True)
+    status = models.CharField(
+        max_length=16,
+        choices=AddressObservationStatusChoices,
+        default=AddressObservationStatusChoices.PENDING,
+    )
+    last_seen = models.DateTimeField(blank=True, null=True)
+    ip_address = models.ForeignKey(
+        "ipam.IPAddress", on_delete=models.SET_NULL, blank=True, null=True, related_name="+"
+    )
+    interface = models.ForeignKey(
+        "dcim.Interface", on_delete=models.SET_NULL, blank=True, null=True, related_name="+"
+    )
+
+    class Meta:
+        ordering = ("device", "interface_name", "host")
+        constraints = (
+            models.UniqueConstraint(
+                fields=("device", "host", "vrf_name", "interface_name"),
+                name="oxidized_sync_address_observation_unique",
+            ),
+        )
+
+    def __str__(self):
+        return f"{self.device}: {self.address} on {self.interface_name}"
+
+    def get_absolute_url(self):
+        return reverse("plugins:netbox_oxidized_sync:addressobservation", args=[self.pk])
+
+
+class AddressConflict(NetBoxModel):
+    kind = models.CharField(max_length=32, choices=AddressConflictKindChoices)
+    observation = models.ForeignKey(AddressObservation, on_delete=models.CASCADE, related_name="conflicts")
+    ip_address = models.ForeignKey(
+        "ipam.IPAddress", on_delete=models.SET_NULL, blank=True, null=True, related_name="+"
+    )
+    owner = models.ForeignKey("dcim.Device", on_delete=models.SET_NULL, blank=True, null=True, related_name="+")
+    observed_device = models.ForeignKey("dcim.Device", on_delete=models.CASCADE, related_name="+")
+    detail = models.TextField(blank=True)
+    first_seen = models.DateTimeField()
+    last_seen = models.DateTimeField()
+    resolved_at = models.DateTimeField(null=True, blank=True)
+    resolved_by = models.ForeignKey("users.User", on_delete=models.SET_NULL, null=True, blank=True)
+
+    class Meta:
+        ordering = ("-last_seen", "pk")
+        constraints = (
+            models.UniqueConstraint(
+                fields=("observation",),
+                condition=Q(resolved_at__isnull=True),
+                name="oxidized_sync_open_address_conflict_unique",
+            ),
+        )
+
+    def __str__(self):
+        return f"{self.observation.address}: {self.get_kind_display()}"
+
+    def get_absolute_url(self):
+        return reverse("plugins:netbox_oxidized_sync:addressconflict_list")

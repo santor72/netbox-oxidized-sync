@@ -68,11 +68,51 @@ class SyncDirectionChoices(ChoiceSet):
     DISCOVERY = "discovery"
     EXPORT = "export"
     RELOAD = "reload"
+    ADDRESSES = "addresses"
 
     CHOICES = (
         (DISCOVERY, "Discovery"),
         (EXPORT, "Export"),
         (RELOAD, "Reload"),
+        (ADDRESSES, "Interface addresses"),
+    )
+
+
+class AddressObservationStatusChoices(ChoiceSet):
+    PENDING = "pending"
+    APPLIED = "applied"
+    CONFLICT = "conflict"
+    STALE = "stale"
+    IGNORED = "ignored"
+
+    CHOICES = (
+        (PENDING, "Pending"),
+        (APPLIED, "Applied"),
+        (CONFLICT, "Conflict"),
+        (STALE, "Stale"),
+        (IGNORED, "Ignored"),
+    )
+
+
+class AddressConflictKindChoices(ChoiceSet):
+    DUPLICATE = "duplicate"
+    MASK = "mask"
+    INTERFACE = "interface"
+    MISSING_INTERFACE = "missing_interface"
+    MISSING_VRF = "missing_vrf"
+    VANISHED = "vanished"
+    PRIMARY_IP = "primary_ip"
+    MANUAL = "manual"
+
+    CHOICES = (
+        (DUPLICATE, "Duplicate"),
+        (MASK, "Mask mismatch"),
+        (INTERFACE, "Interface mismatch"),
+        (MISSING_INTERFACE, "Missing interface"),
+        (MISSING_VRF, "Missing VRF"),
+        (VANISHED, "Vanished from configuration"),
+        (PRIMARY_IP, "Primary IP"),
+        (MANUAL, "Manual record"),
     )
 
 

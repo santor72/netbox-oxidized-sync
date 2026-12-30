@@ -2,7 +2,9 @@ from django.utils import timezone
 from netbox.jobs import JobRunner
 
 from .choices import SyncDirectionChoices, SyncStatusChoices
-from .models import SyncRun
+from .ip_addresses import supports_address_sync
+from .ip_sync import sync_device_addresses
+from .models import OxidizedBinding, SyncRun
 from .services import DiscoveryService, OxidizedClient
 
 
@@ -24,6 +26,45 @@ class DiscoverOxidizedNodesJob(JobRunner):
             sync_run.status = SyncStatusChoices.FAILED
             sync_run.errors = [str(exc)]
             self.logger.error("Oxidized discovery failed: %s", exc)
+            raise
+        finally:
+            sync_run.completed = timezone.now()
+            sync_run.save()
+
+
+class SyncInterfaceAddressesJob(JobRunner):
+    class Meta:
+        name = "Sync interface addresses"
+
+    def run(self, *args, **kwargs):
+        sync_run = SyncRun.objects.create(direction=SyncDirectionChoices.ADDRESSES, job=getattr(self, "job", None))
+        oxidized = OxidizedClient()
+        totals = {"devices": 0, "warnings": 0, "errors": 0}
+        warnings = []
+        try:
+            now = timezone.now()
+            for binding in OxidizedBinding.objects.select_related("device", "device__device_type"):
+                if not supports_address_sync(binding.device.device_type.slug):
+                    continue
+                totals["devices"] += 1
+                try:
+                    configuration = oxidized.fetch_configuration(node_name=binding.node_name, group=binding.group)
+                    device_warnings = sync_device_addresses(binding.device, configuration, now)
+                except Exception as exc:
+                    totals["errors"] += 1
+                    warnings.append(f"{binding.node_name} ({binding.group}): {exc}")
+                    continue
+                if device_warnings:
+                    totals["warnings"] += len(device_warnings)
+                    warnings.extend(f"{binding.node_name} ({binding.group}): {warning}" for warning in device_warnings)
+            sync_run.totals = totals
+            sync_run.warnings = warnings
+            sync_run.status = SyncStatusChoices.COMPLETED
+            self.logger.info("Interface address sync completed: %s", totals)
+        except Exception as exc:
+            sync_run.status = SyncStatusChoices.FAILED
+            sync_run.errors = [str(exc)]
+            self.logger.error("Interface address sync failed: %s", exc)
             raise
         finally:
             sync_run.completed = timezone.now()

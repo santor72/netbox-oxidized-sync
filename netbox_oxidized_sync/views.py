@@ -9,8 +9,24 @@ from netbox.views import generic
 from utilities.views import ViewTab, register_model_view
 
 from . import filtersets, forms, tables
-from .jobs import DiscoverOxidizedNodesJob
-from .models import AliasConflict, DeviceAlias, DiscoveryCandidate, OxidizedBinding, SyncRun
+from .ip_sync import (
+    apply_address_conflict,
+    close_address_conflict,
+    delete_vanished_address,
+    reassign_address_conflict,
+    unassign_vanished_address,
+    update_address_mask,
+)
+from .jobs import DiscoverOxidizedNodesJob, SyncInterfaceAddressesJob
+from .models import (
+    AddressConflict,
+    AddressObservation,
+    AliasConflict,
+    DeviceAlias,
+    DiscoveryCandidate,
+    OxidizedBinding,
+    SyncRun,
+)
 from .pppoe_sync import close_alias_conflict, transfer_alias
 from .services import IntegrationError, OxidizedClient, merge_candidate, onboard_candidate, reject_candidate
 
@@ -114,6 +130,30 @@ class SyncRunListView(generic.ObjectListView):
 @register_model_view(SyncRun)
 class SyncRunView(generic.ObjectView):
     queryset = SyncRun.objects.all()
+
+
+@register_model_view(AddressObservation, name="list")
+class AddressObservationListView(generic.ObjectListView):
+    queryset = AddressObservation.objects.select_related("device", "ip_address", "interface")
+    table = tables.AddressObservationTable
+    filterset = filtersets.AddressObservationFilterSet
+
+
+@register_model_view(AddressObservation)
+class AddressObservationView(generic.ObjectView):
+    queryset = AddressObservation.objects.select_related("device", "ip_address", "interface")
+
+
+class AddressSyncView(PermissionRequiredMixin, View):
+    permission_required = "netbox_oxidized_sync.add_syncrun"
+
+    def get(self, request):
+        return render(request, "netbox_oxidized_sync/address_sync.html")
+
+    def post(self, request):
+        SyncInterfaceAddressesJob.enqueue_once()
+        messages.success(request, "Interface address sync Job has been queued or is already running.")
+        return redirect("plugins:netbox_oxidized_sync:addressobservation_list")
 
 
 class DiscoverView(PermissionRequiredMixin, View):
@@ -258,3 +298,57 @@ class AliasConflictView(PermissionRequiredMixin, View):
         except ValidationError as exc:
             messages.error(request, exc.messages[0])
         return redirect("plugins:netbox_oxidized_sync:aliasconflict_list")
+
+
+class AddressConflictView(PermissionRequiredMixin, View):
+    permission_required = (
+        "netbox_oxidized_sync.view_addressconflict",
+        "netbox_oxidized_sync.view_addressobservation",
+        "dcim.view_device",
+    )
+    actions = {
+        "apply": apply_address_conflict,
+        "reassign": reassign_address_conflict,
+        "mask": update_address_mask,
+        "unassign": unassign_vanished_address,
+        "delete": delete_vanished_address,
+        "close": close_address_conflict,
+    }
+
+    def get_queryset(self, request):
+        devices = Device.objects.restrict(request.user, "view")
+        observations = AddressObservation.objects.restrict(request.user, "view")
+        return AddressConflict.objects.restrict(request.user, "view").filter(
+            observation__in=observations,
+            observed_device__in=devices,
+            resolved_at__isnull=True,
+        )
+
+    def get(self, request, pk=None, action=None):
+        conflicts = self.get_queryset(request).select_related(
+            "observation", "observation__device", "ip_address", "owner", "observed_device"
+        )
+        editable = set(
+            self.get_queryset(request)
+            .filter(pk__in=AddressConflict.objects.restrict(request.user, "change"))
+            .values_list("pk", flat=True)
+        )
+        return render(
+            request,
+            "netbox_oxidized_sync/addressconflicts.html",
+            {"conflicts": list(conflicts), "editable": editable},
+        )
+
+    def post(self, request, pk=None, action=None):
+        conflicts = self.get_queryset(request).filter(pk__in=AddressConflict.objects.restrict(request.user, "change"))
+        conflict = get_object_or_404(conflicts, pk=pk)
+        handler = self.actions.get(action)
+        if handler is None:
+            messages.error(request, "Unknown address conflict action.")
+            return redirect("plugins:netbox_oxidized_sync:addressconflict_list")
+        try:
+            handler(conflict, request.user)
+            messages.success(request, "Address conflict updated.")
+        except ValidationError as exc:
+            messages.error(request, exc.messages[0])
+        return redirect("plugins:netbox_oxidized_sync:addressconflict_list")

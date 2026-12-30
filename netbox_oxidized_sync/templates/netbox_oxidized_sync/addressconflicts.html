@@ -1,0 +1,72 @@
+{% extends 'generic/_base.html' %}
+
+{% block title %}Address conflicts ({{ conflicts|length }}){% endblock %}
+
+{% block content %}
+  <div class="card">
+    <div class="table-responsive">
+      <table class="table table-hover">
+        <thead>
+          <tr>
+            <th scope="col">Address</th>
+            <th scope="col">Kind</th>
+            <th scope="col">Observed device</th>
+            <th scope="col">Interface</th>
+            <th scope="col">Current IP</th>
+            <th scope="col">Owner</th>
+            <th scope="col">Detail</th>
+            <th scope="col">Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for conflict in conflicts %}
+            <tr>
+              <td><a href="{{ conflict.observation.get_absolute_url }}">{{ conflict.observation.address }}</a></td>
+              <td>{{ conflict.get_kind_display }}</td>
+              <td><a href="{{ conflict.observed_device.get_absolute_url }}">{{ conflict.observed_device }}</a></td>
+              <td>{{ conflict.observation.interface_name }}</td>
+              <td>{% if conflict.ip_address %}<a href="{{ conflict.ip_address.get_absolute_url }}">{{ conflict.ip_address }}</a>{% else %}—{% endif %}</td>
+              <td>{% if conflict.owner %}<a href="{{ conflict.owner.get_absolute_url }}">{{ conflict.owner }}</a>{% else %}—{% endif %}</td>
+              <td>{{ conflict.detail }}</td>
+              <td>
+                {% if conflict.pk in editable %}
+                  {% if conflict.kind == "vanished" %}
+                    <form method="post" action="{% url 'plugins:netbox_oxidized_sync:addressconflict_action' conflict.pk 'unassign' %}">
+                      {% csrf_token %}
+                      <button type="submit" class="btn btn-warning btn-sm">Unassign</button>
+                    </form>
+                    <form method="post" action="{% url 'plugins:netbox_oxidized_sync:addressconflict_action' conflict.pk 'delete' %}">
+                      {% csrf_token %}
+                      <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+                    </form>
+                  {% elif conflict.kind == "mask" %}
+                    <form method="post" action="{% url 'plugins:netbox_oxidized_sync:addressconflict_action' conflict.pk 'mask' %}">
+                      {% csrf_token %}
+                      <button type="submit" class="btn btn-warning btn-sm">Update mask</button>
+                    </form>
+                  {% elif conflict.kind == "interface" or conflict.kind == "duplicate" or conflict.kind == "manual" %}
+                    <form method="post" action="{% url 'plugins:netbox_oxidized_sync:addressconflict_action' conflict.pk 'reassign' %}">
+                      {% csrf_token %}
+                      <button type="submit" class="btn btn-warning btn-sm">Reassign</button>
+                    </form>
+                  {% else %}
+                    <form method="post" action="{% url 'plugins:netbox_oxidized_sync:addressconflict_action' conflict.pk 'apply' %}">
+                      {% csrf_token %}
+                      <button type="submit" class="btn btn-primary btn-sm">Apply</button>
+                    </form>
+                  {% endif %}
+                  <form method="post" action="{% url 'plugins:netbox_oxidized_sync:addressconflict_action' conflict.pk 'close' %}">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-outline-secondary btn-sm">Close after correction</button>
+                  </form>
+                {% endif %}
+              </td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="8">No open address conflicts.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+{% endblock %}

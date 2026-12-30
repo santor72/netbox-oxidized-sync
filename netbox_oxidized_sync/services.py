@@ -16,6 +16,8 @@ from netbox.plugins.utils import get_plugin_config
 from netbox_device_identification.models import SysObjectIDMapping
 
 from .choices import CandidateStatusChoices, DiscoverySourceChoices, ManagedByChoices
+from .ip_addresses import supports_address_sync
+from .ip_sync import sync_device_addresses
 from .models import DeviceAlias, DiscoveryCandidate, OxidizedBinding, normalize_alias
 from .pppoe import SUPPORTED_TYPES
 from .pppoe_sync import extract_for_device, record_alias
@@ -328,19 +330,33 @@ class DiscoveryService:
         configuration = self.oxidized.fetch_configuration(node_name=node.name, group=node.group)
         return extract_for_device(device, configuration)
 
-    def _sync_pppoe_aliases(self, node, device, now):
+    def _sync_pppoe_aliases(self, device, configuration, now):
         if device.device_type.slug not in SUPPORTED_TYPES:
             return []
-        try:
-            extraction = self.inspect_configuration(node, device)
-        except IntegrationError as exc:
-            return [str(exc)]
+        extraction = extract_for_device(device, configuration)
         warnings = [extraction.warning] if extraction.warning else []
         for value, directive in sorted(extraction.aliases.items(), key=lambda item: normalize_alias(item[0])):
             try:
                 record_alias(device, value, directive, now)
             except ValidationError as exc:
                 warnings.extend(exc.messages)
+        return warnings
+
+    def _sync_bound_configuration(self, node, device, now):
+        """Fetch a bound device configuration once and reuse it for PPPoE and IP sync."""
+        slug = device.device_type.slug
+        if slug not in SUPPORTED_TYPES and not supports_address_sync(slug):
+            return []
+        try:
+            configuration = self.oxidized.fetch_configuration(node_name=node.name, group=node.group)
+        except IntegrationError as exc:
+            return [str(exc)]
+        warnings = self._sync_pppoe_aliases(device, configuration, now)
+        if supports_address_sync(slug):
+            try:
+                warnings.extend(sync_device_addresses(device, configuration, now))
+            except Exception as exc:
+                warnings.append(f"Interface address sync failed: {exc}")
         return warnings
 
     @transaction.atomic
@@ -359,9 +375,9 @@ class DiscoveryService:
             _upsert_discovery_alias(identity.device, DeviceAlias.Source.KEY_OXIDIZED, node.name, node.group, now=now)
             enrichment, errors = self._enrich_node(node)
             errors.extend(self._upsert_enrichment_aliases(identity.device, enrichment, now=now))
-            pppoe_warnings = self._sync_pppoe_aliases(node, identity.device, now)
-            self.errors.extend(f"{node.name} ({node.group}): {warning}" for warning in pppoe_warnings)
-            errors.extend(pppoe_warnings)
+            config_warnings = self._sync_bound_configuration(node, identity.device, now)
+            self.errors.extend(f"{node.name} ({node.group}): {warning}" for warning in config_warnings)
+            errors.extend(config_warnings)
             if errors:
                 binding.last_error = "; ".join(errors)
                 binding.save(update_fields=("last_error", "last_updated"))

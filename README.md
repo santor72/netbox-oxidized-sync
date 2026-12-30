@@ -131,10 +131,50 @@ The architecture and implementation plan are in the workspace documentation:
 `docs/olt_plugins/architecture.md`, `docs/olt_plugins/device-identification.md`, `docs/olt_plugins/oxidized-sync.md`, and
 `docs/olt_plugins/oxidized-sync-development-plan.md`.
 
+## Interface addresses
+
+Discovery and the **Sync addresses** job read each bound device configuration
+once. The parser records only addresses assigned to local interfaces: management,
+VLAN/SVI, loopback, routed ports, secondary addresses and static IPv6. Routes,
+NTP, SNMP, syslog and ACL addresses are ignored. DHCP or BOOTP interfaces do not
+invent an address from the Oxidized node record.
+
+Supported device-type slugs are ZTE C300/C320/C620, the D-Link ipif families
+already used for PPPoE, BDCOM P3310/P3608, C-Data FD1204S and Huawei types whose
+slug starts with `huawei-`. `d-link-dgs-3630-28sc` is left unsupported and
+produces a warning.
+
+Observations are stored even when IPAM writes are disabled. Enable writes only
+after previewing real backups:
+
+```python
+"sync_interface_addresses": False,
+```
+
+With writes enabled, the plugin creates a missing logical interface and an
+unassigned or new IP only when the VRF, mask and interface are unambiguous.
+It does not create prefixes or VRFs, does not change a primary or OOB IP, and
+does not delete an `IPAddress`. A duplicate, mask or interface mismatch, a
+missing physical interface or VRF, and an address that disappeared from a
+successfully read configuration stay in **Oxidized Sync → Address conflicts**.
+An operator can reassign, update a mask, unassign or delete a vanished
+discovery-managed address, or close the conflict after correction. A failed
+Oxidized fetch leaves the previous observations unchanged.
+
+Preview without writing:
+
+```shell
+python manage.py preview_interface_addresses
+python manage.py preview_interface_addresses ./olt.cfg --model zte-zxa10-c320
+```
+
+Apply the plugin migration before using this feature.
+
 ## PPPoE Circuit ID aliases
 
-Each discovery run reads saved Oxidized configurations for matching device
-types, including devices that already have bindings. The job records observed
+Each discovery run reads saved Oxidized configurations once for matching device
+types, including devices that already have bindings, and reuses that text for
+PPPoE aliases and interface-address sync. The job records observed
 device identifiers as `pppoe_circuit_id` aliases, tags discovery-managed
 records with `oxidized-config`, and updates their `last_seen`. Previously
 observed aliases remain available with their last observation date.

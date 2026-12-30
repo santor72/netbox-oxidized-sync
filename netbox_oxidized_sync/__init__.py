@@ -18,6 +18,7 @@ class OxidizedSyncConfig(PluginConfig):
         "verify_tls": True,
         "snmp_community": "",
         "snmp_timeout": 5,
+        "sync_interface_addresses": False,
     }
 
     def ready(self):

@@ -1,7 +1,7 @@
 import django_tables2 as tables
 from netbox.tables import NetBoxTable, columns
 
-from .models import DeviceAlias, DiscoveryCandidate, OxidizedBinding, SyncRun
+from .models import AddressObservation, DeviceAlias, DiscoveryCandidate, OxidizedBinding, SyncRun
 
 
 class DeviceAliasTable(NetBoxTable):
@@ -48,6 +48,28 @@ class DiscoveryCandidateTable(NetBoxTable):
             "sys_object_id",
             "device_type",
             "status",
+            "last_seen",
+        )
+
+
+class AddressObservationTable(NetBoxTable):
+    address = tables.Column(linkify=True)
+    device = tables.Column(linkify=True)
+    ip_address = tables.Column(linkify=True)
+    interface = tables.Column(linkify=True)
+
+    class Meta(NetBoxTable.Meta):
+        model = AddressObservation
+        fields = (
+            "pk",
+            "address",
+            "device",
+            "interface_name",
+            "vrf_name",
+            "secondary",
+            "status",
+            "ip_address",
+            "interface",
             "last_seen",
         )
 

@@ -1,0 +1,16 @@
+{% extends 'generic/_base.html' %}
+
+{% block title %}Sync interface addresses{% endblock %}
+
+{% block content %}
+  <form method="post">
+    {% csrf_token %}
+    <div class="card">
+      <div class="card-body">
+        <p>Read saved Oxidized configurations and reconcile local interface addresses with IPAM.</p>
+        <p>IPAM writes stay disabled until <code>sync_interface_addresses</code> is enabled. Observations and conflicts are recorded either way.</p>
+        <button type="submit" class="btn btn-primary">Queue address sync</button>
+      </div>
+    </div>
+  </form>
+{% endblock %}
