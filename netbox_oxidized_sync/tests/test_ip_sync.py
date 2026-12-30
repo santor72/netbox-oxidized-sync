@@ -1,11 +1,13 @@
 from unittest.mock import Mock
 
 from dcim.models import Device, DeviceRole, DeviceType, Interface, Manufacturer, Site
+from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
 from django.test import TestCase, override_settings
 from ipam.models import IPAddress
 
 from netbox_oxidized_sync.choices import AddressConflictKindChoices, AddressObservationStatusChoices
-from netbox_oxidized_sync.ip_sync import sync_device_addresses
+from netbox_oxidized_sync.ip_sync import apply_address_conflict, sync_device_addresses
 from netbox_oxidized_sync.models import AddressConflict, AddressObservation
 from netbox_oxidized_sync.services import DiscoveryService, IntegrationError, OxidizedNode
 
@@ -150,3 +152,30 @@ interface GigabitEthernet0/0/1
         service.process_node(OxidizedNode(name=self.device.name, ip=None))
         self.assertFalse(AddressObservation.objects.filter(status=AddressObservationStatusChoices.STALE).exists())
         self.assertEqual(AddressObservation.objects.filter(device=self.device).count(), 2)
+
+    @override_settings(PLUGINS_CONFIG={"netbox_oxidized_sync": {
+        "oxidized_url": "https://oxidized.test",
+        "oxidized_token": "test-token",
+        "sync_interface_addresses": True,
+    }})
+    def test_apply_locks_conflict_with_nullable_ip(self):
+        manufacturer = Manufacturer.objects.create(name="Huawei lock", slug="huawei-ip-lock")
+        device_type = DeviceType.objects.create(
+            manufacturer=manufacturer, model="S5320 lock", slug="huawei-s5320-lock",
+        )
+        device = Device.objects.create(name="SW-IP-LOCK", device_type=device_type, role=self.role, site=self.site)
+        configuration = """
+interface GigabitEthernet0/0/1
+ ip address 192.0.2.40 255.255.255.0
+#
+"""
+        sync_device_addresses(device, configuration, device.created)
+        conflict = AddressConflict.objects.get(kind=AddressConflictKindChoices.MISSING_INTERFACE)
+        self.assertIsNone(conflict.ip_address_id)
+        user = get_user_model().objects.create_user(username="address-conflict-operator")
+
+        with self.assertRaises(ValidationError):
+            apply_address_conflict(conflict, user)
+
+        conflict.refresh_from_db()
+        self.assertIsNone(conflict.resolved_at)

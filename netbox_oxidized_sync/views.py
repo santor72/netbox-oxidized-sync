@@ -137,11 +137,14 @@ class AddressObservationListView(generic.ObjectListView):
     queryset = AddressObservation.objects.select_related("device", "ip_address", "interface")
     table = tables.AddressObservationTable
     filterset = filtersets.AddressObservationFilterSet
+    actions = ()
 
 
 @register_model_view(AddressObservation)
 class AddressObservationView(generic.ObjectView):
     queryset = AddressObservation.objects.select_related("device", "ip_address", "interface")
+    template_name = "netbox_oxidized_sync/addressobservation.html"
+    actions = ()
 
 
 class AddressSyncView(PermissionRequiredMixin, View):

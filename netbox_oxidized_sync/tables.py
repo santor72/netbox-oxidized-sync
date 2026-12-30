@@ -57,6 +57,7 @@ class AddressObservationTable(NetBoxTable):
     device = tables.Column(linkify=True)
     ip_address = tables.Column(linkify=True)
     interface = tables.Column(linkify=True)
+    actions = columns.ActionsColumn(actions=("changelog",))
 
     class Meta(NetBoxTable.Meta):
         model = AddressObservation

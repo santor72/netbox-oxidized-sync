@@ -140,7 +140,9 @@ def _assign(ip: IPAddress, interface: Interface, observation: AddressObservation
 
 @transaction.atomic
 def reconcile_observation(observation: AddressObservation, now, *, apply: bool, force: bool = False):
-    observation = AddressObservation.objects.select_for_update().select_related("device").get(pk=observation.pk)
+    observation = (
+        AddressObservation.objects.select_for_update(of=("self",)).select_related("device").get(pk=observation.pk)
+    )
     if observation.status == OPEN.IGNORED and not force:
         observation.last_seen = now
         observation.save(update_fields=("last_seen", "last_updated"))
@@ -346,11 +348,9 @@ def sync_device_addresses(device, configuration: str, now) -> list[str]:
 
 
 def _locked_conflict(conflict):
-    conflict = (
-        AddressConflict.objects.select_for_update()
-        .select_related("observation", "ip_address")
-        .get(pk=conflict.pk)
-    )
+    # ip_address and owner are nullable. Joining them makes PostgreSQL reject
+    # FOR UPDATE on the nullable side of the outer join.
+    conflict = AddressConflict.objects.select_for_update(of=("self",)).get(pk=conflict.pk)
     if conflict.resolved_at:
         raise ValidationError("This address conflict is no longer open.")
     return conflict
